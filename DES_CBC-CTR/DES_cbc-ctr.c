@@ -303,6 +303,33 @@ int maHoaCBC(const unsigned char *banRo, int lenRo, unsigned long long khoa, uns
     return tongLen;
 }
 
+int giaiMaCBC(const unsigned char *banMa, int lenMa, unsigned long long khoa,
+              unsigned long long iv, unsigned char *banRo) {
+    if (lenMa <= 0 || lenMa % 8 != 0) return -1;
+
+    unsigned long long khoaVong[16];
+    sinhKhoaCon(khoa, khoaVong);
+
+    unsigned long long khoiTruoc = iv;
+    for (int offset = 0; offset < lenMa; offset += 8) {
+        unsigned long long c_i = bytesToU64(banMa + offset);
+        unsigned long long m_i = giaiMaDES(c_i, khoaVong) ^ khoiTruoc;
+        u64ToBytes(m_i, banRo + offset);
+        khoiTruoc = c_i;
+    }
+
+    // Kiem tra va loai bo padding o cuoi
+    int pad = banRo[lenMa - 1];
+    if (pad < 1 || pad > 8) return -1;
+    for (int i = lenMa - pad; i < lenMa; i++) {
+        if (banRo[i] != pad) return -1;
+    }
+
+    int lenGoc = lenMa - pad;
+    banRo[lenGoc] = '\0';
+    return lenGoc;
+}
+
 void inMangHex(const char *nhan, const unsigned char *duLieu, int len) {
     printf("%s", nhan);
     for (int i = 0; i < len; i++) {
@@ -320,12 +347,15 @@ int main() {
     const char *thongDiep = "Ly thuyet mat ma";
     int lenGoc = (int)strlen(thongDiep);
     unsigned long long iv = 0x1234567890ABCDEFULL;
+    unsigned char banMaCBC[256], giaiMaTextCBC[256];
 
-    unsigned char banMaCBC[256];
     printf("CBC mode\n");
     printf("Chuoi goc: %s (%d bytes)\n", (const unsigned char *)thongDiep, lenGoc);
-    int lenMaCBC = maHoaCBC((const unsigned char *)thongDiep, lenGoc, testKey, iv, banMaCBC);
+    int lenMaCBC = maHoaCBC(thongDiep, lenGoc, testKey, iv, banMaCBC);
     inMangHex("Ban ma CBC:", banMaCBC, lenMaCBC);
+
+    int lenKhoiPhucCBC = giaiMaCBC(banMaCBC, lenMaCBC, testKey, iv, giaiMaTextCBC);
+    printf("Giai ma CBC: %s (%d bytes)\n", giaiMaTextCBC, lenKhoiPhucCBC);
     system("pause");
     return 0;
 }
