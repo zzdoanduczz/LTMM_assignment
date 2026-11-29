@@ -257,22 +257,6 @@ void inKiemDinhDES(unsigned long long banRo, unsigned long long khoa) {
     printf("Ban ma (Sau IP^-1): %016llX\n\n", banMa);
 }
 
-// Chuyen doi 8 byte sang so nguyen 64-bit (Big-Endian) va nguoc lai
-unsigned long long bytesToU64(const unsigned char b[8]) {
-    unsigned long long kq = 0;
-    for (int i = 0; i < 8; i++) {
-        kq = (kq << 8) | b[i];
-    }
-    return kq;
-}
-
-void u64ToBytes(unsigned long long val, unsigned char b[8]) {
-    for (int i = 7; i >= 0; i--) {
-        b[i] = (unsigned char)(val & 0xFF);
-        val >>= 8;
-    }
-}
-
 int main() {
     // Kiem dinh chi tiet trang thai DES voi test vector chuan
     unsigned long long testPlain = 0x0123456789ABCDEFULL;
