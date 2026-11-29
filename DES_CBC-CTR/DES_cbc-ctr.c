@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
-
+#include <string.h>
 // Hoan vi khoi tao IP (64 bit)
 const int IP[64] = {
     58, 50, 42, 34, 26, 18, 10, 2,
@@ -257,11 +257,75 @@ void inKiemDinhDES(unsigned long long banRo, unsigned long long khoa) {
     printf("Ban ma (Sau IP^-1): %016llX\n\n", banMa);
 }
 
+
+// Chuyen doi 8 byte sang so nguyen 64-bit va nguoc lai
+unsigned long long bytesToU64(const unsigned char b[8]) {
+unsigned long long kq = 0;
+for (int i = 0; i < 8; i++) {
+kq = (kq << 8) | b[i];
+}
+return kq;
+}
+
+void u64ToBytes(unsigned long long val, unsigned char b[8]) {
+for (int i = 7; i >= 0; i--) {
+b[i] = (unsigned char)(val & 0xFF);
+val >>= 8;
+}
+}
+
+// CBC mode
+int maHoaCBC(const unsigned char *banRo, int lenRo, unsigned long long khoa, unsigned long long iv, unsigned char *banMa) {
+    
+    unsigned long long khoaVong[16];
+    sinhKhoaCon(khoa, khoaVong);
+
+    // Tinh so byte dem (1..8 byte). Neu lenRo chia het cho 8, them khoi dem gia 8 byte (0x08)
+    int pad = 8 - (lenRo % 8);
+    int tongLen = lenRo + pad;
+    unsigned char *demDuLieu = (unsigned char *)malloc(tongLen);
+    if (!demDuLieu) return -1;
+
+    memcpy(demDuLieu, banRo, lenRo);
+    for (int i = lenRo; i < tongLen; i++) {
+        demDuLieu[i] = (unsigned char)pad;
+    }
+
+    unsigned long long khoiTruoc = iv;
+    for (int offset = 0; offset < tongLen; offset += 8) {
+        unsigned long long m_i = bytesToU64(demDuLieu + offset);
+        unsigned long long c_i = maHoaDES(m_i ^ khoiTruoc, khoaVong);
+        u64ToBytes(c_i, banMa + offset);
+        khoiTruoc = c_i;
+    }
+
+    free(demDuLieu);
+    return tongLen;
+}
+
+void inMangHex(const char *nhan, const unsigned char *duLieu, int len) {
+    printf("%s", nhan);
+    for (int i = 0; i < len; i++) {
+        printf("%02X", duLieu[i]);
+    }
+    printf(" (%d bytes)\n", len);
+}
+
 int main() {
     // Kiem dinh chi tiet trang thai DES voi test vector chuan
     unsigned long long testPlain = 0x0123456789ABCDEFULL;
     unsigned long long testKey   = 0x133457799BBCDFF1ULL;
     inKiemDinhDES(testPlain, testKey);
+
+    const char *thongDiep = "Ly thuyet mat ma";
+    int lenGoc = (int)strlen(thongDiep);
+    unsigned long long iv = 0x1234567890ABCDEFULL;
+
+    unsigned char banMaCBC[256];
+    printf("CBC mode\n");
+    printf("Chuoi goc: %s (%d bytes)\n", (const unsigned char *)thongDiep, lenGoc);
+    int lenMaCBC = maHoaCBC((const unsigned char *)thongDiep, lenGoc, testKey, iv, banMaCBC);
+    inMangHex("Ban ma CBC:", banMaCBC, lenMaCBC);
     system("pause");
     return 0;
 }
