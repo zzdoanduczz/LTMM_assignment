@@ -144,3 +144,140 @@ unsigned long long hoanVi(unsigned long long dauVao, const int *bang, int lenVao
     }
     return ketQua;
 }
+
+// Dich vong trai thanh ghi 28 bit
+unsigned int dichTrai28(unsigned int val, int soBit) {
+    val &= 0x0FFFFFFF;
+    return ((val << soBit) | (val >> (28 - soBit))) & 0x0FFFFFFF;
+}
+
+// Sinh 16 khoa con 48-bit tu khoa goc 64-bit
+void sinhKhoaCon(unsigned long long khoaChinh, unsigned long long khoaVong[16]) {
+    unsigned long long khoa56 = hoanVi(khoaChinh, PC1, 64, 56);
+    unsigned int C = (unsigned int)((khoa56 >> 28) & 0x0FFFFFFF);
+    unsigned int D = (unsigned int)(khoa56 & 0x0FFFFFFF);
+
+    for (int i = 0; i < 16; i++) {
+        C = dichTrai28(C, soBitDich[i]);
+        D = dichTrai28(D, soBitDich[i]);
+
+        unsigned long long CD = (((unsigned long long)C) << 28) | D;
+        khoaVong[i] = hoanVi(CD, PC2, 56, 48);
+    }
+}
+
+// Ham Feistel F(R, K_i)
+unsigned int hamF(unsigned int R, unsigned long long K) {
+    unsigned long long moRong = hoanVi((unsigned long long)R, E_table, 32, 48);
+    unsigned long long sauXor = moRong ^ K;
+
+    unsigned int sauSbox = 0;
+    for (int i = 0; i < 8; i++) {
+        unsigned char khoi6 = (sauXor >> (42 - i * 6)) & 0x3F;
+        unsigned char hang = ((khoi6 & 0x20) >> 4) | (khoi6 & 0x01);
+        unsigned char cot = (khoi6 >> 1) & 0x0F;
+
+        sauSbox = (sauSbox << 4) | S_box[i][hang][cot];
+    }
+
+    return (unsigned int)hoanVi((unsigned long long)sauSbox, P_table, 32, 32);
+}
+
+// Ham ma hoa DES (64 bit)
+unsigned long long maHoaDES(unsigned long long banRo, unsigned long long khoaVong[16]) {
+    unsigned long long sauIP = hoanVi(banRo, IP, 64, 64);
+
+    unsigned int L = (unsigned int)((sauIP >> 32) & 0xFFFFFFFF);
+    unsigned int R = (unsigned int)(sauIP & 0xFFFFFFFF);
+
+    for (int i = 0; i < 16; i++) {
+        unsigned int L_cu = L;
+        unsigned int R_cu = R;
+
+        L = R_cu;
+        R = L_cu ^ hamF(R_cu, khoaVong[i]);
+    }
+
+    unsigned long long truocIPinv = (((unsigned long long)R) << 32) | L;
+    return hoanVi(truocIPinv, IP_inv, 64, 64);
+}
+
+// Ham giai ma DES (64 bit - dung cho che do CBC)
+unsigned long long giaiMaDES(unsigned long long banMa, unsigned long long khoaVong[16]) {
+    unsigned long long sauIP = hoanVi(banMa, IP, 64, 64);
+
+    unsigned int L = (unsigned int)((sauIP >> 32) & 0xFFFFFFFF);
+    unsigned int R = (unsigned int)(sauIP & 0xFFFFFFFF);
+
+    for (int i = 0; i < 16; i++) {
+        unsigned int L_cu = L;
+        unsigned int R_cu = R;
+
+        L = R_cu;
+        R = L_cu ^ hamF(R_cu, khoaVong[15 - i]);
+    }
+
+    unsigned long long truocIPinv = (((unsigned long long)R) << 32) | L;
+    return hoanVi(truocIPinv, IP_inv, 64, 64);
+}
+
+// Ham in gia tri kiem dinh tung trang thai
+void inKiemDinhDES(unsigned long long banRo, unsigned long long khoa) {
+    unsigned long long khoaVong[16];
+    printf("KIEM DINH TRANG THAI THUAT TOAN DES\n");
+    printf("Ban ro: %016llX\n", banRo);
+    printf("Khoa(Key): %016llX\n\n", khoa);
+
+    unsigned long long khoa56 = hoanVi(khoa, PC1, 64, 56);
+    printf("Sau PC-1(56-bit): %014llX\n", khoa56);
+    sinhKhoaCon(khoa, khoaVong);
+    for (int i = 0; i < 16; i++) {
+        printf("Khoa vong K%-2d: %012llX\n", i + 1, khoaVong[i]);
+    }
+
+    unsigned long long sauIP = hoanVi(banRo, IP, 64, 64);
+    unsigned int L = (unsigned int)((sauIP >> 32) & 0xFFFFFFFF);
+    unsigned int R = (unsigned int)(sauIP & 0xFFFFFFFF);
+    printf("\nSau IP: L0 = %08X | R0 = %08X\n", L, R);
+
+    for (int i = 0; i < 16; i++) {
+        unsigned int L_cu = L;
+        unsigned int R_cu = R;
+        unsigned int f_out = hamF(R_cu, khoaVong[i]);
+
+        L = R_cu;
+        R = L_cu ^ f_out;
+        printf("Vong %-2d: L%-2d = %08X | R%-2d = %08X (F = %08X)\n",
+               i + 1, i + 1, L, i + 1, R, f_out);
+    }
+
+    unsigned long long truocIPinv = (((unsigned long long)R) << 32) | L;
+    unsigned long long banMa = hoanVi(truocIPinv, IP_inv, 64, 64);
+    printf("\nHoan doi 32-bit: %016llX\n", truocIPinv);
+    printf("Ban ma (Sau IP^-1): %016llX\n\n", banMa);
+}
+
+// Chuyen doi 8 byte sang so nguyen 64-bit (Big-Endian) va nguoc lai
+unsigned long long bytesToU64(const unsigned char b[8]) {
+    unsigned long long kq = 0;
+    for (int i = 0; i < 8; i++) {
+        kq = (kq << 8) | b[i];
+    }
+    return kq;
+}
+
+void u64ToBytes(unsigned long long val, unsigned char b[8]) {
+    for (int i = 7; i >= 0; i--) {
+        b[i] = (unsigned char)(val & 0xFF);
+        val >>= 8;
+    }
+}
+
+int main() {
+    // Kiem dinh chi tiet trang thai DES voi test vector chuan
+    unsigned long long testPlain = 0x0123456789ABCDEFULL;
+    unsigned long long testKey   = 0x133457799BBCDFF1ULL;
+    inKiemDinhDES(testPlain, testKey);
+    system("pause");
+    return 0;
+}
